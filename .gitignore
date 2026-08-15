@@ -1,0 +1,18 @@
+# Health data. The whole point of this tool is to write personal wellness,
+# sleep, HRV and activity data to disk — none of it belongs in version control.
+garmin/
+data.json
+
+# Runtime output. sync.log also embeds the absolute output path, which carries
+# the Windows username on WSL installs.
+sync.log
+LAST_RUN_STATUS.txt
+
+# Credentials live in ~/.garminconnect (outside this tree, chmod 700/600) and
+# must never move in here.
+.garminconnect/
+*.token
+.env
+
+__pycache__/
+*.py[cod]

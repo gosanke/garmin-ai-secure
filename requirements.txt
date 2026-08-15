@@ -1,0 +1,7 @@
+# Pinned exactly on purpose (supply-chain safety): a future compromised
+# release of any of these would otherwise install silently.
+# Package name is exactly "garminconnect" -- beware lookalikes.
+garminconnect==0.3.2
+curl_cffi==0.15.0
+requests==2.34.2
+ua-generator==2.1.2
