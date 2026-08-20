@@ -58,8 +58,18 @@ except ImportError:
 __version__ = "3.0"
 
 DEFAULT_TOKEN_DIR = Path.home() / ".garminconnect"
-DEFAULT_OUT_DIR = Path(__file__).resolve().parent / "garmin"
-MAX_DAYS = 90
+# Output location resolves in one place regardless of how the script is invoked:
+# GARMIN_OUT_DIR env var if set (see ~/.bashrc), else ./garmin next to this script.
+# The scheduled runner (run_sync.sh) still passes --out explicitly, so this default
+# only governs manual/argless runs — it exists to stop those writing a shadow copy.
+DEFAULT_OUT_DIR = (
+    Path(os.environ["GARMIN_OUT_DIR"])
+    if os.environ.get("GARMIN_OUT_DIR")
+    else Path(__file__).resolve().parent / "garmin"
+)
+MAX_DAYS = 1000  # ceiling for manual/backfill pulls only; routine task still uses --days 3.
+                 # Raised from 90 (2026-08-17) so deep history (2025+) can be backfilled;
+                 # the 90-day cap was our own constant, not a Garmin limit.
 CMD = "py sync_garmin.py" if os.name == "nt" else "python3 sync_garmin.py"
 STATUS_FILE = "LAST_RUN_STATUS.txt"
 
@@ -661,7 +671,25 @@ def run_sync(api: Garmin, days: int, out_dir: Path, dry_run: bool, light: bool) 
         detail = (f"days={days_written}/{days} activities={acts_written} "
                   f"newest={day_list[0]}")
         if not newest_had_data:
-            detail += "  (no data for the newest day -- watch may not have synced yet)"
+            # Distinguish two NO_DATA causes so the alert can say the right thing:
+            #  - offload_lag: the watch has NOT uploaded to Garmin for the missing
+            #    day yet -> "open Garmin Connect to force a sync" (actionable).
+            #  - empty_synced: the watch DID upload on/after the missing day, yet
+            #    Garmin has nothing for it -> genuinely no data (not worn / rest);
+            #    forcing a sync would achieve nothing.
+            reason = "offload_lag"
+            upinfo = ""
+            try:
+                dlu = api.get_device_last_used() or {}
+                up_ms = dlu.get("lastUsedDeviceUploadTime")
+                if up_ms:
+                    up_date = datetime.fromtimestamp(up_ms / 1000).date().isoformat()
+                    upinfo = f" lastupload={up_date}"
+                    if up_date >= day_list[0]:
+                        reason = "empty_synced"
+            except Exception:
+                pass  # any failure -> keep the actionable default
+            detail += f"  reason={reason}{upinfo}  (no data for the newest day)"
         write_status(out_dir, verdict, detail)
         print(f"Done ({verdict}). Output in {out_dir}")
     else:
